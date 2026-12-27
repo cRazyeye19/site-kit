@@ -64,3 +64,7 @@ Pinned versions are in [`reviewers/SOURCES.json`](reviewers/SOURCES.json). Each 
 
 - [Impeccable](https://github.com/pbakaus/impeccable) by Paul Bakaus, [Apache 2.0](reviewers/impeccable/LICENSE). Instructions only, without its launcher and engine. `SKILL.md` was renamed to `ENTRY.md`.
 - `improve-animations` from [emilkowalski/skills](https://github.com/emilkowalski/skills) by Emil Kowalski, [MIT](reviewers/improve-animations/LICENSE). `SKILL.md` was renamed to `ENTRY.md`.
+
+## License
+
+[MIT](LICENSE) for the original parts of site-kit. The work in `reviewers/` keeps the licenses listed above.
