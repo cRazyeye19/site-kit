@@ -19,7 +19,8 @@ rmSync(shots, { recursive: true, force: true }); mkdirSync(shots, { recursive: t
 const server = local ? await serve(root) : null, base = server ? server.url : target;
 const at = (q = "") => new URL(q, base).href;
 const states = config.states?.length ? config.states : [{ name: "Page as it opens" }];
-const sizes = [["phone", 390, 844, true], ["small phone", 320, 640, true], ["tablet", 820, 1180, true], ["laptop", 1280, 640, false], ["desktop", 1440, 900, false]];
+const sizes = [["phone", 390, 844, true], ["small phone", 320, 640, true], ["phone with browser bars", 360, 640, true], ["tablet", 820, 1180, true], ["laptop", 1280, 640, false], ["desktop", 1440, 900, false]];
+const DESKTOP = sizes.find((s) => s[0] === "desktop");
 const settle = config.settle ?? 1200;
 const found = new Map(); // one entry per problem, with every place it shows up
 const add = (level, area, text, where) => { const k = `${level}|${area}|${text}`; found.set(k, found.get(k) || { level, area, text, where: new Set() }); if (where) found.get(k).where.add(where); };
@@ -82,7 +83,7 @@ async function targets(page) {
 
 // ---- keyboard: every control reachable, every stop visible
 {
-  const s = await open(states[0], sizes[4]);
+  const s = await open(states[0], DESKTOP);
   try {
     const all = await s.page.evaluate(() => { let n = 0; for (const e of document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex='0']")) if (e.checkVisibility() && !e.closest("[inert]") && !e.disabled) e.dataset.siteKit = n++; return n; });
     const seen = new Set(), hidden = [];
@@ -99,7 +100,7 @@ async function targets(page) {
 
 // ---- reduced motion
 {
-  const s = await open(states[0], sizes[4], { reducedMotion: "reduce" });
+  const s = await open(states[0], DESKTOP, { reducedMotion: "reduce" });
   await s.page.evaluate(() => scrollTo({ top: innerHeight, behavior: "instant" })); await s.page.waitForTimeout(600);
   const n = await s.page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && (a.effect?.getTiming().iterations === Infinity || a.effect?.getTiming().duration > 400)).length);
   if (n) add("warn", "Motion", `${n} long animations still run when the visitor asks for reduced motion`); else passed.push("Reduced motion is respected");
@@ -107,7 +108,7 @@ async function targets(page) {
 }
 
 // ---- scroll smoothness: first pass is cold, second pass is what repeat visitors get
-for (const [name, size, slow] of [["Desktop", sizes[4], 1], ["Phone size, processor slowed 4x", sizes[0], 4]]) {
+for (const [name, size, slow] of [["Desktop", DESKTOP, 1], ["Phone size, processor slowed 4x", sizes[0], 4]]) {
   const s = await open(states[0], [size[0], size[1], size[2], false]);
   if (slow > 1) await (await s.page.context().newCDPSession(s.page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
   await s.page.mouse.move(size[1] / 2, size[2] / 2);
@@ -135,7 +136,7 @@ for (const t of config.tests || []) {
 
 // ---- things a page needs around the edges
 {
-  const s = await open(states[0], sizes[4]);
+  const s = await open(states[0], DESKTOP);
   const m = await s.page.evaluate(() => { const c = (q) => document.querySelector(q)?.content; return { title: document.title, description: c("meta[name=description]"), lang: document.documentElement.lang, icon: !!document.querySelector("link[rel~=icon]"), social: !!c("meta[property='og:image']"), noindex: /noindex/.test(c("meta[name=robots]") || ""), h1: document.querySelectorAll("h1").length }; });
   if (!m.title) add("fail", "Search and sharing", "No page title"); if (!m.description) add("warn", "Search and sharing", "No description"); if (!m.lang) add("fail", "Search and sharing", "No page language set");
   if (!m.icon) add("warn", "Search and sharing", "No tab icon"); if (!m.social) add("warn", "Search and sharing", "No preview image for shared links"); if (m.h1 !== 1) add("warn", "Search and sharing", `${m.h1} main headings, there should be one`);

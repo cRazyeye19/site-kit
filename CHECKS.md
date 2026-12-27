@@ -10,6 +10,7 @@ First use on a computer: run `npm ci` in `<kit>/tools`. It uses the installed Ed
 - **SEO** drops on purpose when a page is hidden from search engines.
 - **Scroll** shows a first pass and a repeat pass. A freeze only in the first is usually the browser's one-time graphics setup. Lighthouse does not measure scrolling at all.
 - **Contrast it could not judge** happens over canvas, images, or gradients. Measure those yourself: 4.5 for body text, 3 for large text.
+- **Text covered by a picture or canvas** is not detected. Look for it in every screenshot, above all `phone-with-browser-bars`: a real phone shows far less height than its screen size suggests.
 - **Confirm before fixing.** When a finding looks odd, reproduce it by hand first; the script can be wrong.
 
 ## By hand, every time
@@ -37,4 +38,4 @@ export default {
 };
 ```
 
-`page` is a Playwright page. Every state is checked at five sizes. When the user reports a bug, add a test for it here with the fix.
+`page` is a Playwright page. Every state is checked at six sizes. When the user reports a bug, add a test for it here with the fix.
