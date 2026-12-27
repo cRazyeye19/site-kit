@@ -1,6 +1,6 @@
 # Checks
 
-`node "<kit>/tools/check.mjs" <folder or address>` writes `report.md`, `results.json`, and screenshots to `<folder>/.site-kit/report/` (for an address, to the current folder). Add `--quick` while iterating (no Lighthouse or scroll smoothness, a third of the sweep), and run it in full before handing over, `--out` to save elsewhere. Run one check at a time; anything else busy on the computer makes the speed and scroll numbers wrong.
+`node "<kit>/tools/check.mjs" <folder or address>` writes `report.md`, `results.json`, and screenshots to `<folder>/.site-kit/report/` (for an address, to the current folder). The plain command is for everyday use. Add `--full` once, before handing over: it sweeps every size and adds Lighthouse and scroll smoothness. Add `--out` to save elsewhere. Run one check at a time; anything else busy on the computer makes the speed and scroll numbers wrong.
 
 First use on a computer: run `npm ci` in `<kit>/tools`. It uses the installed Edge or Chrome.
 
@@ -48,4 +48,4 @@ export default {
 };
 ```
 
-`page` is a Playwright page. Every state is photographed at seven sizes and swept for unreadable text at about fifty. Add `touch: true` to a test to run it on a phone with real touch input: `run` then also gets `finger.swipe([x, y], [x, y])` and `finger.tap(selector)`. Anything that can be dragged needs two of these: the drag works, and a swipe up across it still scrolls the page. List selectors in `ignore: []` when text is covered on purpose. When the user reports a bug, add a test for it here with the fix.
+`page` is a Playwright page. Every state is photographed at seven sizes and swept for unreadable text at 25, or 49 with `--full`. Still pictures use reduced motion; `tests` run with normal motion, so test anything that depends on an animation finishing there. Add `repeat: true` to a state whose `run` can safely run again after a resize, such as scrolling to a place. It makes the sweep much faster. Add `touch: true` to a test to run it on a phone with real touch input: `run` then also gets `finger.swipe([x, y], [x, y])` and `finger.tap(selector)`. Anything that can be dragged needs two of these: the drag works, and a swipe up across it still scrolls the page. List selectors in `ignore: []` when text is covered on purpose. When the user reports a bug, add a test for it here with the fix.

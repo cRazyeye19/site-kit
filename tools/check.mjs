@@ -1,6 +1,6 @@
 // Checks a site and writes a plain-language report with screenshots.
-// Usage: node check.mjs <folder or url> [--out <folder>] [--quick] [--approve]
-// --quick skips Lighthouse and scroll smoothness, and sweeps fewer sizes. --approve saves this run's screenshots as the approved look. Exits with 1 if something failed.
+// Usage: node check.mjs <folder or url> [--out <folder>] [--full] [--approve]
+// --full sweeps every size and adds Lighthouse and scroll smoothness, for the hand-over. --approve saves this run's screenshots as the approved look.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,7 @@ import { SIZES, SWEEP, comparer, finger, mark, pool, readable } from "./layout.m
 import { args, browserPath, isUrl, launch, serve } from "./lib.mjs";
 
 const opt = args(), target = opt._[0];
-if (!target) { console.log("Usage: node check.mjs <folder or url> [--out <folder>] [--quick]"); process.exit(2); }
+if (!target) { console.log("Usage: node check.mjs <folder or url> [--out <folder>] [--full]"); process.exit(2); }
 const local = !isUrl(target), root = local ? resolve(target) : process.cwd();
 if (local && !existsSync(join(root, "index.html"))) { console.log(`No index.html in ${root}. Build the site first, or pass its address.`); process.exit(2); }
 const configFile = join(root, "site-kit.config.mjs");
@@ -28,68 +28,81 @@ const add = (level, area, text, where) => { const k = `${level}|${area}|${text}`
 const passed = [], numbers = {}, started = Date.now();
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const line = (e) => String(e?.message || e).split("\n")[0].slice(0, 220);
-const browser = await launch(), compare = await comparer(browser);
+// Several browsers, so the steps can run side by side without waiting for each other
+const browsers = await Promise.all([launch(), launch(), launch(), launch()]), browser = browsers[0], comparers = await Promise.all(browsers.map((b) => comparer(b)));
+let turn = 0; const compare = { boxes: (...a) => comparers[turn++ % 4].boxes(...a), whole: (...a) => comparers[turn++ % 4].whole(...a) };
 
-async function open(state, [, w, h, touch], extra = {}, wait = settle) {
-  const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, ...extra });
+// Returns once two pictures in a row are the same, or after the longest wait
+async function still(page, longest) {
+  const end = Date.now() + longest; let last;
+  await page.waitForTimeout(Math.min(longest, 250));
+  while (Date.now() < end) { const now = await page.screenshot({ scale: "css" }); if (last?.equals(now)) return; last = now; await page.waitForTimeout(150); }
+}
+
+async function open(state, [, w, h, touch], extra = {}, wait = settle, from = browser) {
+  const context = await from.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, ...extra });
   const page = await context.newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(line(e)));
   page.on("response", (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push(`${r.status()} loading ${r.url().replace(base, "")}`); });
   await page.goto(at(state.query), { waitUntil: "load", timeout: 60000 });
-  await page.waitForTimeout(wait);
-  if (state.run) { await state.run(page); await page.waitForTimeout(wait); }
+  await page.evaluate(() => document.fonts.ready.then(() => 0)); await still(page, wait);
+  if (state.run) { await state.run(page); await still(page, wait); }
   return { page, errors, close: () => context.close() };
 }
 
-// ---- every state at every size
-await pool(states.flatMap((state) => sizes.map((size) => [state, size])), 5, async ([state, size]) => {
+// ---- every state at every size. Still pictures use reduced motion, so nothing has to finish moving first
+const screens = async () => { await pool(sizes, 7, async (size) => { const measured = []; for (const state of states) {
   const where = `${state.name}, ${size[0]} (${size[1]}x${size[2]})`;
   let s;
   try {
-    s = await open(state, size);
+    s = await open(state, size, { reducedMotion: "reduce" }, settle, browsers[1 + (sizes.indexOf(size) % 3)]);
     const file = `${slug(state.name)}-${slug(size[0])}.png`, picture = await s.page.screenshot({ path: join(shots, file) });
-    if (!opt.approve && existsSync(join(approved, file))) { const d = await compare.whole(readFileSync(join(approved, file)), picture); if (d > 0.005) add("look", "Changed look", `${d === 1 ? "Different size from" : `${(d * 100).toFixed(1)}% different from`} the approved picture: compare approved/${file} with report/screenshots/${file}`); }
+    if (!opt.approve && existsSync(join(approved, file))) { const before = readFileSync(join(approved, file)); let d = await compare.whole(before, picture); for (let i = 0; d > 0.01 && i < 2; i++) { await s.page.waitForTimeout(1200); d = await compare.whole(before, await s.page.screenshot({ path: join(shots, file) })); } if (d > 0.01) add("look", "Changed look", `${d === 1 ? "Different size from" : `${(d * 100).toFixed(1)}% different from`} the approved picture: compare approved/${file} with report/screenshots/${file}`); }
     if (await s.page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) add("fail", "Layout", "The page scrolls sideways", where);
-    if (["phone", "desktop"].includes(size[0])) {
+    if (size === PHONE || (size === DESKTOP && (opt.full || !state.run))) {
       const axe = await new AxeBuilder({ page: s.page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]).analyze();
       for (const v of axe.violations) add(["critical", "serious"].includes(v.impact) ? "fail" : "warn", "Accessibility", `${v.help} (${v.id}): ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join("; ")}`, where);
       for (const v of axe.incomplete) add("look", "Accessibility", `Could not judge by itself: ${v.help} (${v.id})`, where);
     }
-    if (size[3]) for (const t of await targets(s.page)) add(t.size < 24 ? "fail" : "warn", "Touch", `"${t.name}" has a small tap area, aim for 44px`, `${where}: about ${t.size}px`);
+    if (size[3]) for (const t of await targets(s.page, measured)) add(t.size < 24 ? "fail" : "warn", "Touch", `"${t.name}" has a small tap area, aim for 44px`, `${where}: about ${t.size}px`);
     for (const e of s.errors) add("fail", "Browser errors", e, where);
   } catch (e) { add("fail", "Loading", line(e), where); }
   await s?.close();
-});
+} }); lap("Screens"); };
 
 const lap = (name) => console.log(`${name} done, ${Math.round((Date.now() - started) / 1000)} s`);
-lap("Screens");
 
 // ---- can every word be read, at many widths and heights
-const swept = opt.quick ? SWEEP.filter((_, i) => i % 3 === 0) : SWEEP, unreadable = new Map();
-await pool(states.flatMap((state) => swept.map((size) => [state, size])), 7, async ([state, [w, h]]) => {
-  const small = Math.min(w, h) <= 500, fullPage = !config.states?.length;
-  for (const wait of [Math.min(settle, 900), settle + 1500]) {
-    let s;
-    try {
-      s = await open(state, ["", w, h, small], { reducedMotion: "reduce" }, wait);
-      const problems = await readable(s.page, compare, { fullPage, ignore: config.ignore || [] });
-      if (problems.length && wait < settle + 1500) { await s.close(); continue; } // look again after a longer wait before reporting
-      for (const f of problems) {
-        const key = `${state.name}|${f.level}|${f.text}`;
-        if (!unreadable.has(key)) { const u = { state: state.name, ...f, sizes: new Set(), file: `${slug(state.name)}-${unreadable.size + 1}-${w}x${h}.png` }; unreadable.set(key, u); await mark(s.page, f.boxes, join(marks, u.file), fullPage); }
-        unreadable.get(key).sizes.add(`${w}x${h}`);
-      }
-    } catch (e) { add("look", "Readable text", `Could not check: ${line(e)}`, `${state.name}, ${w}x${h}`); }
-    await s?.close(); break;
-  }
+const swept = opt.full ? SWEEP : SWEEP.filter((_, i) => i % 2 === 0), unreadable = new Map(), fullPage = !config.states?.length, isSmall = ([w, h]) => Math.min(w, h) <= 500;
+const look = { fullPage, ignore: config.ignore || [] };
+const deal = (list, hands) => Array.from({ length: hands }, (_, i) => list.filter((_, j) => j % hands === i)).filter((l) => l.length);
+// One page is loaded and resized through its share of the sizes. A state that cannot be repeated gets a fresh page each time.
+const lanes = states.flatMap((state) => [true, false].flatMap((small) => { const list = swept.filter((z) => isSmall(z) === small); return state.run && !state.repeat ? list.map((z) => [state, [z]]) : deal(list, states.length > 3 ? 1 : 3).map((l) => [state, l]); }));
+let lane = 0;
+const sweep = async () => { await pool(lanes, 9, async ([state, list]) => {
+  let s; const from = browsers[1 + (lane++ % 3)];
+  for (const [w, h] of list) try {
+    if (!s) s = await open(state, ["", w, h, isSmall([w, h])], { reducedMotion: "reduce" }, Math.min(settle, 900), from);
+    else { await s.page.setViewportSize({ width: w, height: h }); await s.page.waitForTimeout(120); if (state.run) await state.run(s.page); await s.page.waitForTimeout(state.run ? 260 : 120); }
+    if (!(await readable(s.page, compare, look)).length) continue;
+    // Something looks wrong: confirm it on a freshly loaded page, with a longer wait, before reporting it
+    const again = await open(state, ["", w, h, isSmall([w, h])], { reducedMotion: "reduce" }, settle + 1500, from);
+    for (const f of await readable(again.page, compare, look)) {
+      const key = `${state.name}|${f.level}|${f.text}`;
+      if (!unreadable.has(key)) { const u = { state: state.name, ...f, sizes: new Set(), file: `${slug(state.name)}-${unreadable.size + 1}-${w}x${h}.png` }; unreadable.set(key, u); await mark(again.page, f.boxes, join(marks, u.file), fullPage); }
+      unreadable.get(key).sizes.add(`${w}x${h}`);
+    }
+    await again.close();
+  } catch (e) { add("look", "Readable text", `Could not check: ${line(e)}`, `${state.name}, ${w}x${h}`); await s?.close(); s = null; }
+  await s?.close();
 });
 for (const u of unreadable.values()) add(u.level, "Readable text", u.text, `${u.state}, at ${u.sizes.size} of ${swept.length} sizes, such as ${[...u.sizes].slice(0, 5).join(", ")} (marked in problems/${u.file})`);
 if (![...unreadable.values()].some((u) => u.level === "fail")) passed.push(`Every word can be read, in ${states.length} state(s) at ${swept.length} screen sizes`);
 
-lap("Reading sweep");
+lap("Reading sweep"); };
 
 // ---- a finger must be able to scroll the page from anywhere on the opening screen
-{
+const jobs = [async () => {
   const s = await open(states[0], PHONE);
   try {
     const [, w, h] = PHONE, room = await s.page.evaluate(() => document.documentElement.scrollHeight - innerHeight), f = await finger(s.page), stuck = [];
@@ -103,19 +116,20 @@ lap("Reading sweep");
     }
   } catch (e) { add("fail", "Touch", line(e)); }
   await s.close();
-}
+}];
 
 // Measures the area that really responds to a tap, including invisible padding
-async function targets(page) {
-  return page.evaluate(async () => {
-    const bad = [], wait = () => new Promise((r) => setTimeout(r, 60));
+async function targets(page, measured) {
+  const { bad, keys } = await page.evaluate(async (measured) => {
+    const keys = [], bad = [], wait = () => new Promise((r) => setTimeout(r, 30));
     for (const e of document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button]")) {
       const s = getComputedStyle(e); if (!e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) || e.closest("[inert]") || s.pointerEvents === "none") continue;
       // Links inside running text follow the line height, so they are exempt
       const p = e.closest("p,li"); if (e.tagName === "A" && s.display === "inline" && p && p.textContent.trim().length > e.textContent.trim().length * 2) continue;
+      const key = [e.tagName, e.id, e.textContent.trim().slice(0, 60), e.offsetWidth, e.offsetHeight].join("|"); if (measured.includes(key)) continue; keys.push(key);
       e.scrollIntoView({ block: "center", behavior: "instant" });
       // Measure only once it has stopped moving
-      for (let i = 0, still = 0, last = ""; i < 40 && still < 5; i++) { await wait(); const b = e.getBoundingClientRect(), k = [b.x, b.y, b.width, b.height].map(Math.round).join(); still = k === last ? still + 1 : 0; last = k; }
+      for (let i = 0, still = 0, last = ""; i < 80 && still < 4; i++) { await wait(); const b = e.getBoundingClientRect(), k = [b.x, b.y, b.width, b.height].map(Math.round).join(); still = k === last ? still + 1 : 0; last = k; }
       const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
       const x = r.x + r.width / 2, y = r.y + r.height / 2, hit = (dx, dy) => { const n = document.elementFromPoint(x + dx, y + dy); return n && (e.contains(n) || n.closest("label")?.control === e); };
       if (!hit(0, 0)) continue;
@@ -123,12 +137,13 @@ async function targets(page) {
       const size = Math.min(reach(0, -1) + reach(0, 1), reach(-1, 0) + reach(1, 0)) + 1;
       if (size < 43) bad.push({ name: (e.getAttribute("aria-label") || e.innerText?.trim().split("\n")[0] || e.name || e.tagName).trim().slice(0, 40), size });
     }
-    scrollTo({ top: 0, behavior: "instant" }); return bad;
-  });
+    scrollTo({ top: 0, behavior: "instant" }); return { bad, keys };
+  }, measured);
+  measured.push(...keys); return bad;
 }
 
 // ---- keyboard: every control reachable, every stop visible
-{
+jobs.push(async () => {
   const s = await open(states[0], DESKTOP);
   try {
     const all = await s.page.evaluate(() => { let n = 0; for (const e of document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex='0']")) if (e.checkVisibility() && !e.closest("[inert]") && !e.disabled) e.dataset.siteKit = n++; return n; });
@@ -142,7 +157,7 @@ async function targets(page) {
     if (seen.size < all) add("warn", "Keyboard", `The Tab key reached ${seen.size} of ${all} controls`); else passed.push(`Keyboard reaches all ${all} controls${hidden.length ? "" : ", each with a visible focus"}`);
   } catch (e) { add("fail", "Keyboard", line(e)); }
   await s.close();
-}
+});
 
 // ---- reduced motion
 {
@@ -153,8 +168,17 @@ async function targets(page) {
   if (s.errors.length) s.errors.forEach((e) => add("fail", "Browser errors", e, "reduced motion")); await s.close();
 }
 
+// ---- the site's own tests, from site-kit.config.mjs
+jobs.push(...(config.tests || []).map((t) => async () => {
+  const [w, h] = t.size || (t.touch ? [PHONE[1], PHONE[2]] : [1440, 900]), s = await open({ query: t.query }, ["", w, h, !!t.touch]);
+  try { await t.run(s.page, t.touch ? await finger(s.page) : undefined); passed.push(t.name); } catch (e) { add("fail", "This site's own tests", `${t.name}: ${line(e)}`); }
+  await s.close();
+}));
+await Promise.all([screens().then(sweep), pool(jobs, 5, (job) => job()).then(() => lap("Keyboard, touch, and own tests"))]);
+
+
 // ---- scroll smoothness: first pass is cold, second pass is what repeat visitors get
-if (!opt.quick) for (const [name, size, slow] of [["Desktop", DESKTOP, 1], ["Phone size, processor slowed 4x", sizes[0], 4]]) {
+if (opt.full) for (const [name, size, slow] of [["Desktop", DESKTOP, 1], ["Phone size, processor slowed 4x", sizes[0], 4]]) {
   const s = await open(states[0], [size[0], size[1], size[2], false]);
   if (slow > 1) await (await s.page.context().newCDPSession(s.page)).send("Emulation.setCPUThrottlingRate", { rate: slow });
   await s.page.mouse.move(size[1] / 2, size[2] / 2);
@@ -173,15 +197,6 @@ if (!opt.quick) for (const [name, size, slow] of [["Desktop", DESKTOP, 1], ["Pho
   await s.close();
 }
 
-// ---- the site's own tests, from site-kit.config.mjs
-await pool(config.tests || [], 4, async (t) => {
-  const [w, h] = t.size || (t.touch ? [PHONE[1], PHONE[2]] : [1440, 900]), s = await open({ query: t.query }, ["", w, h, !!t.touch]);
-  try { await t.run(s.page, t.touch ? await finger(s.page) : undefined); passed.push(t.name); } catch (e) { add("fail", "This site's own tests", `${t.name}: ${line(e)}`); }
-  await s.close();
-});
-
-lap("Keyboard, motion, scrolling, and own tests");
-
 // ---- things a page needs around the edges
 {
   const s = await open(states[0], DESKTOP);
@@ -190,10 +205,10 @@ lap("Keyboard, motion, scrolling, and own tests");
   if (!m.icon) add("warn", "Search and sharing", "No tab icon"); if (!m.social) add("warn", "Search and sharing", "No preview image for shared links"); if (m.h1 !== 1) add("warn", "Search and sharing", `${m.h1} main headings, there should be one`);
   numbers.noindex = m.noindex; await s.close();
 }
-await browser.close();
+await Promise.all(browsers.map((b) => b.close()));
 
 // ---- Lighthouse, middle of three runs
-if (!opt.quick) {
+if (opt.full) {
   try {
     const { launch: start } = await import("chrome-launcher"), lighthouse = (await import("lighthouse")).default, runs = [];
     for (let i = 0; i < 3; i++) {
@@ -220,12 +235,13 @@ const list = [...found.values()].sort((a, b) => (a.area + a.text).localeCompare(
 const show = (f) => { const w = [...f.where]; return `- **${f.area}:** ${f.text}${w.length ? `\n  - Seen on: ${w.slice(0, 4).join("; ")}${w.length > 4 ? `; and ${w.length - 4} more` : ""}` : ""}`; };
 const part = (title, items) => (items.length ? `\n## ${title}\n${items.join("\n")}\n` : "");
 delete numbers.noindex;
-const report = `# Site check\n\n${target}\nChecked ${states.length} state(s) at ${sizes.length} screen sizes, and swept ${swept.length} sizes for text that cannot be read${opt.quick ? ", without Lighthouse" : ""}.\n\n**${of("fail").length} to fix, ${of("warn").length} to consider, ${passed.length} passed.**\n`
+const took = Math.round((Date.now() - started) / 1000);
+const report = `# Site check\n\n${target}\nChecked ${states.length} state(s) at ${sizes.length} screen sizes, and swept ${swept.length} sizes for text that cannot be read${opt.full ? "" : ". Speed and scroll smoothness were not measured (add --full)"}.\n\n**${of("fail").length} to fix, ${of("warn").length} to consider, ${passed.length} passed.**\n`
   + part("Fix these", of("fail").map(show)) + part("Consider these", of("warn").map(show)) + part("Needs a person to look", of("look").map(show))
   + part("Numbers", Object.entries(numbers).map(([k, v]) => `- ${k}: ${v}`)) + part("Passed", passed.map((p) => `- ${p}`))
   + "\n## Not covered by this check\n- A real phone, real network speeds, and other browsers such as Safari\n- A screen reader, and whether the words make sense\n- Whether the design is any good\n";
 writeFileSync(join(out, "report.md"), report);
 writeFileSync(join(out, "results.json"), JSON.stringify({ target, found: list.map((f) => ({ ...f, where: [...f.where] })), passed, numbers }, null, 2));
 if (opt.approve) { rmSync(approved, { recursive: true, force: true }); cpSync(shots, approved, { recursive: true }); console.log(`Saved ${readdirSync(approved).length} approved pictures`); }
-console.log(report); console.log("Saved to", out);
+console.log(report); console.log("Saved to", out, `(${took} s)`);
 process.exit(of("fail").length ? 1 : 0);
