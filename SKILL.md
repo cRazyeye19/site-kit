@@ -51,7 +51,7 @@ Write a short `DESIGN.md`: the idea, the rules that follow from it, colors, type
 **Done when** the user likes it. Rework this screen until then; everything after inherits it.
 
 ### 6. Build the rest
-Build section by section. After each one, take phone and desktop screenshots, look at them, and fix problems before moving on. Cover the visitor's plain needs (what it is, where, when, how much, how to act) in plain words, even when the idea is playful.
+Build section by section. After each one, run the check with `--quick`, look at the phone, sideways, and desktop screenshots, and fix problems before moving on. Cover the visitor's plain needs (what it is, where, when, how much, how to act) in plain words, even when the idea is playful.
 
 If the site has several states or interactions, add `site-kit.config.mjs` as described in [CHECKS.md](CHECKS.md).
 
@@ -69,7 +69,7 @@ Fix clear defects now. Save changes the user would notice as short proposals for
 **Done when** every finding is fixed, proposed, or rejected with a reason.
 
 ### 8. Check
-Run `node "<kit>/tools/check.mjs" <site folder or address>` and read [CHECKS.md](CHECKS.md) to interpret it. Look at the screenshots yourself; the script cannot tell whether something looks right. Fix failures at the cause and run it again.
+Run `node "<kit>/tools/check.mjs" <site folder or address>` and read [CHECKS.md](CHECKS.md) to interpret it. Look at the screenshots yourself, the way CHECKS.md describes; the script cannot tell whether something looks right. Fix failures at the cause and run it again.
 
 **Done when** nothing is left under "Fix these", and you can explain everything under "Consider these".
 

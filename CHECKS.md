@@ -1,6 +1,6 @@
 # Checks
 
-`node "<kit>/tools/check.mjs" <folder or address>` writes `report.md`, `results.json`, and screenshots to `<folder>/.site-kit/report/` (for an address, to the current folder). Add `--quick` to skip Lighthouse while iterating, `--out` to save elsewhere. Run one check at a time; anything else busy on the computer makes the speed and scroll numbers wrong.
+`node "<kit>/tools/check.mjs" <folder or address>` writes `report.md`, `results.json`, and screenshots to `<folder>/.site-kit/report/` (for an address, to the current folder). Add `--quick` while iterating (no Lighthouse or scroll smoothness, a third of the sweep), and run it in full before handing over, `--out` to save elsewhere. Run one check at a time; anything else busy on the computer makes the speed and scroll numbers wrong.
 
 First use on a computer: run `npm ci` in `<kit>/tools`. It uses the installed Edge or Chrome.
 
@@ -10,8 +10,18 @@ First use on a computer: run `npm ci` in `<kit>/tools`. It uses the installed Ed
 - **SEO** drops on purpose when a page is hidden from search engines.
 - **Scroll** shows a first pass and a repeat pass. A freeze only in the first is usually the browser's one-time graphics setup. Lighthouse does not measure scrolling at all.
 - **Contrast it could not judge** happens over canvas, images, or gradients. Measure those yourself: 4.5 for body text, 3 for large text.
-- **Text covered by a picture or canvas** is not detected. Look for it in every screenshot, above all `phone-with-browser-bars`: a real phone shows far less height than its screen size suggests.
+- **Readable text** is checked at many widths and heights by hiding all text and comparing pictures: where a word should be and nothing changed, something covers it. Open the marked picture in `report/problems/` before fixing. It cannot see words drawn inside a canvas or image.
+- **Phone sizes** use the height left once the browser's bars are showing, about 660 to 690 on a common phone. Judge phone designs at that height, never at the full screen height.
+- **Changed look** compares screenshots with the last approved ones. When a change was intended, it is only a reminder.
 - **Confirm before fixing.** When a finding looks odd, reproduce it by hand first; the script can be wrong.
+
+## Looking at the screenshots
+Give yourself the same help a careful reviewer would have:
+1. Say what the screen should show, from `DESIGN.md`.
+2. Go through the list: words covered or cut, things touching or overlapping, uneven gaps, something missing, one part much too small or large.
+3. Compare with the approved picture if there is one. Otherwise compare the phone, sideways, and desktop pictures with each other.
+
+Once the user says a version looks right, run the check with `--approve`. Only the user's yes makes a picture approved.
 
 ## By hand, every time
 - Use the whole page with only the keyboard.
@@ -38,4 +48,4 @@ export default {
 };
 ```
 
-`page` is a Playwright page. Every state is checked at six sizes. When the user reports a bug, add a test for it here with the fix.
+`page` is a Playwright page. Every state is photographed at seven sizes and swept for unreadable text at about fifty. Add `touch: true` to a test to run it on a phone with real touch input: `run` then also gets `finger.swipe([x, y], [x, y])` and `finger.tap(selector)`. Anything that can be dragged needs two of these: the drag works, and a swipe up across it still scrolls the page. List selectors in `ignore: []` when text is covered on purpose. When the user reports a bug, add a test for it here with the fix.
