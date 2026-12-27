@@ -10,7 +10,7 @@ An agent skill that takes a website from idea to polished and tested. It stops a
 
 - **New site:** gathers the facts, researches references, then shows you a mood board, three concepts and an opening screen before building the rest.
 - **Existing site:** reviews the design and motion, fixes clear defects, and proposes bigger changes for you to decide.
-- **Site check:** tests layout at five screen sizes, accessibility, touch targets, keyboard use, reduced motion, scrolling and Lighthouse scores, then writes a plain-language report with screenshots.
+- **Site check:** takes screenshots at seven screen sizes, sweeps 25 or more for text that is covered or cut off, and tests accessibility, touch targets, keyboard use, reduced motion, touch scrolling and, with `--full`, scroll smoothness and Lighthouse scores, then writes a plain-language report with screenshots.
 
 ## Install
 
@@ -39,7 +39,7 @@ You can also run the check yourself from the `site-kit` folder:
 node tools/check.mjs <site folder or address>
 ```
 
-Add `--quick` to skip Lighthouse. The report starts with a summary like this:
+Add `--full` before you publish: it checks more screen sizes and adds Lighthouse scores and scroll smoothness. The report starts with a summary like this:
 
 ```
 0 to fix, 3 to consider, 13 passed.
