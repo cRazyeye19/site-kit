@@ -4,6 +4,10 @@ An agent skill that takes a website from idea to polished and tested. It stops a
 
 **Example:** [The Lokal, Side A / Side B](https://crazyeye19.github.io/lokal-concept/), an unofficial restaurant concept checked with site-kit ([source](https://github.com/cRazyeye19/lokal-concept)).
 
+![Site check report for The Lokal concept: 0 to fix, 3 to consider, 16 passed, next to two phone screenshots of the site](docs/site-check.png)
+
+*Part of the real report for that site, laid out beside two of the phone screenshots the check saved.*
+
 > **Status:** the checking path has been used on one real site, the example above. The new-site path has not been tried yet.
 
 ## What it does
@@ -42,7 +46,7 @@ node tools/check.mjs <site folder or address>
 Add `--quick` to skip Lighthouse. The report starts with a summary like this:
 
 ```
-0 to fix, 3 to consider, 13 passed.
+0 to fix, 3 to consider, 16 passed.
 ```
 
 For a local site, the report and screenshots go in `.site-kit/report/` inside the site's folder. Add `.site-kit/` to that site's `.gitignore`.
