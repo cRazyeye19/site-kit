@@ -66,6 +66,38 @@ export async function readable(page, compare, { fullPage = false, ignore = [] } 
     const W = document.documentElement.clientWidth, H = innerHeight, sy = fullPage ? scrollY : 0, out = [], range = document.createRange();
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let id = 0;
+    // A large pinned panel that a solid section scrolls over is a page turning, not covered text. It only counts
+    // when the text was clear of that section as the panel became pinned, so text that is never readable still fails.
+    const panels = new Map();
+    const panelOf = (e) => {
+      for (let p = e; p && p !== document.body; p = p.parentElement) {
+        if (getComputedStyle(p).position !== "sticky" || p.offsetHeight < H / 2) continue;
+        if (!panels.has(p)) {
+          const now = p.getBoundingClientRect().top, was = [p.style.getPropertyValue("position"), p.style.getPropertyPriority("position")];
+          p.style.setProperty("position", "static", "important"); const start = p.getBoundingClientRect().top;
+          if (was[0]) p.style.setProperty("position", ...was); else p.style.removeProperty("position");
+          panels.set(p, now - start); // how far the page has scrolled since it was pinned
+        }
+        return p;
+      }
+    };
+    const solid = (n) => {
+      const color = getComputedStyle(n).backgroundColor;
+      if (!/^(IMG|VIDEO)$/.test(n.tagName) && (color === "transparent" || /^rgba\(|\/ /.test(color))) return false;
+      for (let p = n; p; p = p.parentElement) { const s = getComputedStyle(p); if (s.opacity !== "1" || s.position === "fixed") return false; }
+      return true;
+    };
+    const turned = (e, panel, x, y) => {
+      if (!panel || panels.get(panel) < 1) return false;
+      let over = false;
+      for (const n of document.elementsFromPoint(x, y)) {
+        if (panel.contains(n)) return over;
+        if (n.contains(panel) || !solid(n)) continue;
+        if (n.getBoundingClientRect().top + panels.get(panel) < y) return false;
+        over = true;
+      }
+      return false;
+    };
     for (let node; (node = walk.nextNode()); ) {
       const e = node.parentElement, text = node.textContent.trim().replace(/\s+/g, " ");
       if (!/[\p{L}\p{N}]/u.test(text) || /^(SCRIPT|STYLE|NOSCRIPT|TITLE|OPTION|TEXTAREA)$/.test(e.tagName)) continue;
@@ -79,12 +111,13 @@ export async function readable(page, compare, { fullPage = false, ignore = [] } 
         if (s.overflowX !== "visible" || s.overflowY !== "visible") clips.push({ r, planned: /auto|scroll/.test(s.overflowX + s.overflowY) || s.textOverflow === "ellipsis" || s.webkitLineClamp !== "none" });
       }
       if (skip) continue;
-      const mine = [];
+      const mine = [], panel = panelOf(e);
       for (let i = 0; i < node.length; i++) {
         if (!/[\p{L}\p{N}]/u.test(node.data[i])) continue;
         range.setStart(node, i); range.setEnd(node, i + 1);
         const r = range.getClientRects()[0]; if (!r || r.width < 1) continue;
         const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+        if (turned(e, panel, cx, cy)) continue;
         const clip = clips.find(({ r: c }) => cx < c.left || cx > c.right || cy < c.top || cy > c.bottom);
         // elementsFromPoint respects clip-path, but only answers for what is on screen
         const seen = cx >= 0 && cx <= W && cy >= 0 && cy <= H, hidden = shaped && seen && !document.elementsFromPoint(cx, cy).includes(e);
