@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
-import { SIZES, SWEEP, comparer, finger, mark, pool, readable } from "./layout.mjs";
+import { SIZES, SWEEP, comparer, finger, mark, oversized, photos, pool, readable } from "./layout.mjs";
 import { args, browserPath, isUrl, launch, serve } from "./lib.mjs";
 
 const opt = args(), target = opt._[0];
@@ -96,7 +96,9 @@ const sweep = async () => { await pool(lanes, 9, async ([state, list]) => {
   } catch (e) { add("look", "Readable text", `Could not check: ${line(e)}`, `${state.name}, ${w}x${h}`); await s?.close(); s = null; }
   await s?.close();
 });
-for (const u of unreadable.values()) add(u.level, "Readable text", u.text, `${u.state}, at ${u.sizes.size} of ${swept.length} sizes, such as ${[...u.sizes].slice(0, 5).join(", ")} (marked in problems/${u.file})`);
+// Text passing behind a bar is normal while scrolling, so each state gets one line for all of it
+for (const [state, list] of Map.groupBy([...unreadable.values()].filter((u) => u.bar), (u) => u.state)) add("look", "Readable text", `${list.length} piece(s) of text pass behind a bar or panel that stays on screen: ${list.slice(0, 4).map((u) => u.bar).join(", ")}${list.length > 4 ? ", and more" : ""}. Normal if a visitor can scroll them clear`, `${state} (marked in ${list.slice(0, 3).map((u) => "problems/" + u.file).join(", ")})`);
+for (const u of [...unreadable.values()].filter((u) => !u.bar)) add(u.level, "Readable text", u.text, `${u.state}, at ${u.sizes.size} of ${swept.length} sizes, such as ${[...u.sizes].slice(0, 5).join(", ")} (marked in problems/${u.file})`);
 if (![...unreadable.values()].some((u) => u.level === "fail")) passed.push(`Every word can be read, in ${states.length} state(s) at ${swept.length} screen sizes`);
 
 lap("Reading sweep"); };
@@ -157,6 +159,15 @@ jobs.push(async () => {
     if (seen.size < all) add("warn", "Keyboard", `The Tab key reached ${seen.size} of ${all} controls`); else passed.push(`Keyboard reaches all ${all} controls${hidden.length ? "" : ", each with a visible focus"}`);
   } catch (e) { add("fail", "Keyboard", line(e)); }
   await s.close();
+});
+
+// ---- photos much larger than the space they fill, on sharp screens
+jobs.push(async () => {
+  for (const state of states.filter((s) => !s.run)) try {
+    const seen = [];
+    for (const [size, deviceScaleFactor] of [[PHONE, 3], [DESKTOP, 2]]) { const s = await open(state, size, { deviceScaleFactor }); try { seen.push(await photos(s.page)); } finally { await s.close(); } }
+    for (const p of oversized(seen)) add("warn", "Photos", `${decodeURIComponent(p.src.split(/[?#]/)[0].split("/").pop())} is ${p.width} px wide (${Math.round(p.bytes / 1000)} KB), but ${p.first ? "the opening screen" : "the page"} needs about ${p.need} px. Use a smaller copy there`, state.name);
+  } catch (e) { add("look", "Photos", `Could not check: ${line(e)}`, state.name); }
 });
 
 // ---- reduced motion
@@ -220,6 +231,7 @@ if (opt.full) {
     numbers.lighthouse = Object.values(mid.categories).map((c) => `${c.title} ${Math.round(c.score * 100)}`).join(", ");
     numbers["Lighthouse speed, all runs"] = runs.map((r) => Math.round(r.categories.performance.score * 100)).join(", ");
     for (const id of ["largest-contentful-paint", "total-blocking-time", "cumulative-layout-shift"]) numbers[mid.audits[id].title] = mid.audits[id].displayValue;
+    const main = mid.audits["largest-contentful-paint-element"]?.details?.items?.[0]?.items?.[0]?.node; if (main) numbers["Largest item on the opening screen"] = `\`${main.snippet.replace(/\s+/g, " ").slice(0, 120)}\``;
     for (const c of Object.values(mid.categories)) {
       const score = Math.round(c.score * 100), why = c.auditRefs.filter((r) => r.weight > 0 && mid.audits[r.id].score !== null && mid.audits[r.id].score < 0.9).map((r) => mid.audits[r.id].title);
       const planned = c.id === "seo" && numbers.noindex;

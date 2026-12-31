@@ -9,10 +9,11 @@ First use on a computer: run `npm ci` in `<kit>/tools`. It uses the installed Ed
 ## Reading the result
 - **Scores are a safety net.** Aim for 90 or more in each Lighthouse category. When a strong design choice costs points, keep the choice and explain the miss.
 - **Speed** varies between runs, so the report uses the middle of three. A local folder is served without compression, so a real host is often faster.
+- **Photos** lists files with at least twice the width a sharp phone or desktop screen can use, when they are 50 KB or more. Start with those on the opening screen: they compete with the main photo and delay it. It cannot see photos set as CSS backgrounds.
 - **SEO** drops on purpose when a page is hidden from search engines.
 - **Scroll** shows a first pass and a repeat pass. A freeze only in the first is usually the browser's one-time graphics setup. Lighthouse does not measure scrolling at all.
 - **Contrast it could not judge** happens over canvas, images, or gradients. Measure those yourself: 4.5 for body text, 3 for large text.
-- **Readable text** is checked at many widths and heights by hiding all text and comparing pictures: where a word should be and nothing changed, something covers it. Open the marked picture in `report/problems/` before fixing. It cannot see words drawn inside a canvas or image.
+- **Readable text** is checked at many widths and heights by hiding all text and comparing pictures: where a word should be and nothing changed, something covers it. Open the marked picture in `report/problems/` before fixing. It cannot see words drawn inside a canvas or image. Text passing behind a solid bar gets one line per state: check that the first and last lines of the page can be scrolled clear of the bar.
 - **Phone sizes** use the height left once the browser's bars are showing, about 660 to 690 on a common phone. Judge phone designs at that height, never at the full screen height.
 - **Changed look** compares screenshots with the last approved ones. When a change was intended, it is only a reminder.
 - **Confirm before fixing.** When a finding looks odd, reproduce it by hand first; the script can be wrong.
@@ -24,6 +25,9 @@ Give yourself the same help a careful reviewer would have:
 3. Compare with the approved picture if there is one. Otherwise compare the phone, sideways, and desktop pictures with each other.
 
 Once the user says a version looks right, run the check with `--approve`. Only the user's yes makes a picture approved.
+
+## Changing these tools
+Run `npm test` in `<kit>/tools`. When the check misses a real problem or reports a false one, add that case to `check.test.mjs` with the fix.
 
 ## By hand, every time
 - Use the whole page with only the keyboard.

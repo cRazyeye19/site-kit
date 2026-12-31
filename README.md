@@ -4,13 +4,13 @@ An agent skill that takes a website from idea to polished and tested. It stops a
 
 **Example:** [The Lokal, Side A / Side B](https://crazyeye19.github.io/lokal-concept/), an unofficial restaurant concept checked with site-kit ([source](https://github.com/cRazyeye19/lokal-concept)).
 
-> **Status:** the checking path has been used on one real site, the example above. The new-site path has not been tried yet.
+> **Status:** the checking path has been used on one real site, the example above. The new-site path has been tried once.
 
 ## What it does
 
 - **New site:** gathers the facts, researches references, then shows you reference links, three concepts and an opening screen before building the rest.
 - **Existing site:** reviews the design and motion, fixes clear defects, and proposes bigger changes for you to decide.
-- **Site check:** takes screenshots at seven screen sizes, sweeps 25 or more for text that is covered or cut off, and tests accessibility, touch targets, keyboard use, reduced motion, touch scrolling and, with `--full`, scroll smoothness and Lighthouse scores, then writes a plain-language report with screenshots.
+- **Site check:** takes screenshots at seven screen sizes, sweeps 25 or more for text that is covered or cut off, and tests accessibility, touch targets, keyboard use, reduced motion, touch scrolling, oversized photos and, with `--full`, scroll smoothness and Lighthouse scores, then writes a plain-language report with screenshots.
 
 ## Install
 
@@ -58,6 +58,7 @@ It can't test a real phone, a screen reader or Safari, and it can't tell whether
 - [`CHECKS.md`](CHECKS.md): how to run and read the site check
 - [`tools/switcher.html`](tools/switcher.html): the page that flips between concepts
 - [`tools/check.mjs`](tools/check.mjs): checks a site and writes the report
+- [`tools/check.test.mjs`](tools/check.test.mjs): tests for the check itself, run with `npm test`
 - [`tools/look.mjs`](tools/look.mjs): opens reference sites and saves screenshots
 - [`reviewers/`](reviewers/): third-party review instructions, below
 

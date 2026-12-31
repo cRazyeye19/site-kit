@@ -98,6 +98,19 @@ export async function readable(page, compare, { fullPage = false, ignore = [] } 
       }
       return false;
     };
+    // Text that has scrolled behind a solid bar cannot be seen, even where the bar's own words are drawn over it.
+    // A see-through bar does not count, so page text showing through its words is still reported.
+    const behindBar = (e, x, y) => {
+      for (const n of document.elementsFromPoint(x, y)) {
+        if (n === e || e.contains(n)) return false;
+        const alpha = getComputedStyle(n).backgroundColor.match(/(?:rgba\(.*,|\/) *([\d.]+)(%?)\)$/), color = getComputedStyle(n).backgroundColor;
+        if (color === "transparent" || (alpha && alpha[1] / (alpha[2] ? 100 : 1) < 0.95)) continue;
+        let bar = null, clear = false;
+        for (let p = n; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (s.opacity < 0.95) clear = true; if (!bar && (s.position === "fixed" || (s.position === "sticky" && p.offsetHeight < H / 2))) bar = p; }
+        if (bar && !clear && !bar.contains(e)) return true;
+      }
+      return false;
+    };
     for (let node; (node = walk.nextNode()); ) {
       const e = node.parentElement, text = node.textContent.trim().replace(/\s+/g, " ");
       if (!/[\p{L}\p{N}]/u.test(text) || /^(SCRIPT|STYLE|NOSCRIPT|TITLE|OPTION|TEXTAREA)$/.test(e.tagName)) continue;
@@ -121,7 +134,7 @@ export async function readable(page, compare, { fullPage = false, ignore = [] } 
         const clip = clips.find(({ r: c }) => cx < c.left || cx > c.right || cy < c.top || cy > c.bottom);
         // elementsFromPoint respects clip-path, but only answers for what is on screen
         const seen = cx >= 0 && cx <= W && cy >= 0 && cy <= H, hidden = shaped && seen && !document.elementsFromPoint(cx, cy).includes(e);
-        mine.push({ id, text: text.slice(0, 50), box: [r.x, r.y + sy, r.width, r.height], cut: !!clip || hidden, planned: !!clip?.planned || (shaped && !seen), side: cx < 0 || cx > W, away: !fullPage && (cy < 0 || cy > H) });
+        mine.push({ id, text: text.slice(0, 50), box: [r.x, r.y + sy, r.width, r.height], behind: behindBar(e, cx, cy), cut: !!clip || hidden, planned: !!clip?.planned || (shaped && !seen), side: cx < 0 || cx > W, away: !fullPage && (cy < 0 || cy > H) });
       }
       // Entirely out of view is a closed menu or a waiting slide, not a mistake
       if (mine.length && !mine.every((m) => m.cut || m.side)) { out.push(...mine.filter((m) => !m.planned && !m.away)); id++; }
@@ -137,6 +150,7 @@ export async function readable(page, compare, { fullPage = false, ignore = [] } 
 
   const pinned = await page.evaluate((spots) => spots.map(([x, y]) => { for (let p = document.elementFromPoint(x, y); p && p !== document.body; p = p.parentElement) if (/fixed|sticky/.test(getComputedStyle(p).position)) return !p.querySelector("[data-kit]") && (getComputedStyle(p).position === "fixed" || p.offsetHeight < innerHeight / 2); return false; }), letters.filter((l) => l.gone).map((l) => [l.box[0] + l.box[2] / 2, l.box[1] + l.box[3] / 2 - (fullPage ? 0 : 0)]));
   letters.filter((l) => l.gone).forEach((l, i) => { l.pinned = pinned[i]; });
+  letters.filter((l) => l.behind && !l.side).forEach((l) => { l.gone = l.pinned = true; });
   await style(page, "");
 
   // A pinned panel taller than the screen hides its lower part for as long as it stays pinned
@@ -162,7 +176,7 @@ export async function readable(page, compare, { fullPage = false, ignore = [] } 
     const name = `"${g[0].text}${g[0].text.length === 50 ? "..." : ""}"`, gone = g.filter((l) => l.gone && !l.cut), cut = g.filter((l) => l.cut), side = g.filter((l) => l.side && !l.cut);
     const free = gone.filter((l) => !l.pinned), under = gone.filter((l) => l.pinned);
     if (free.length > 1) found.push({ level: "fail", text: `Text is covered, or the same color as what is behind it: ${name}`, boxes: free.map((l) => l.box) });
-    if (under.length > 1) found.push({ level: "look", text: `Text is under a bar or panel that stays on screen: ${name}`, boxes: under.map((l) => l.box) });
+    if (under.length > 1) found.push({ level: "look", bar: name, text: `Text is under a bar or panel that stays on screen: ${name}`, boxes: under.map((l) => l.box) });
     if (cut.length > 1) found.push({ level: "fail", text: `Text is cut off by its box: ${name}`, boxes: g.map((l) => l.box) });
     if (side.length > 1) found.push({ level: "fail", text: `Text runs off the side of the screen: ${name}`, boxes: g.map((l) => l.box) });
     for (const row of Map.groupBy(g.filter((l) => !l.gone && !l.cut), (l) => Math.round(l.box[1])).values()) {
@@ -175,6 +189,35 @@ export async function readable(page, compare, { fullPage = false, ignore = [] } 
     if (Math.min(a.r, b.r) - Math.max(a.x, b.x) > 4 && Math.min(a.b, b.b) - Math.max(a.y, b.y) > 3) found.push({ level: "fail", text: `Text is printed over other text: ${a.name} and ${b.name}`, boxes: [a, b].map((l) => [l.x, l.y, l.r - l.x, l.b - l.y]) });
   }
   return found;
+}
+
+// Lists the photos on the page with the pixels in the file and the pixels the screen can use. Photos set as CSS backgrounds are not covered.
+export async function photos(page) {
+  return page.evaluate(async () => {
+    const list = [...document.images], out = [], first = new Map(list.map((i) => { const r = i.getBoundingClientRect(); return [i, r.top + scrollY < innerHeight && r.bottom + scrollY > 0]; }));
+    for (const i of list) i.loading = "eager";
+    for (const i of list) {
+      await Promise.race([i.decode().catch(() => 0), new Promise((r) => setTimeout(r, 8000))]);
+      const src = i.currentSrc, r = i.getBoundingClientRect(), w = Math.max(i.offsetWidth, r.width), h = Math.max(i.offsetHeight, r.height);
+      if (!src || /^(data|blob):|\.svg([?#]|$)/i.test(src) || w < 2 || h < 2 || !i.checkVisibility()) continue;
+      const file = new Image(); file.src = src; await file.decode().catch(() => 0); if (!file.naturalWidth) continue; // the real size, since srcset changes naturalWidth
+      const fit = getComputedStyle(i).objectFit, scale = Math[/contain|scale-down/.test(fit) ? "min" : "max"](w / file.naturalWidth, h / file.naturalHeight);
+      out.push({ src, first: first.get(i), width: file.naturalWidth, need: Math.ceil(file.naturalWidth * scale * devicePixelRatio), bytes: performance.getEntriesByName(src)[0]?.encodedBodySize || 0 });
+    }
+    return out;
+  });
+}
+
+// Takes one photos() list per screen, and returns the files with at least twice the width any of those screens can use.
+// A photo on the opening screen is judged there alone, since a bigger use further down does not make its early download worth it.
+export function oversized(screens, smallest = 50000) {
+  const worst = new Map();
+  for (const list of screens) for (const [src, uses] of Map.groupBy(list, (p) => p.src)) {
+    const top = uses.filter((u) => u.first), big = (top.length ? top : uses).reduce((a, b) => (b.need > a.need ? b : a));
+    if (!worst.has(src) || big.need > worst.get(src).need) worst.set(src, { ...big, first: !!top.length || !!worst.get(src)?.first });
+    else if (top.length) worst.get(src).first = true;
+  }
+  return [...worst.values()].filter((p) => p.width >= p.need * 2 && p.bytes >= smallest).sort((a, b) => b.bytes - a.bytes);
 }
 
 // Saves a screenshot with a red box around each problem
