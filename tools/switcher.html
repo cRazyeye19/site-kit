@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<title>Concepts</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  iframe { display: block; width: 100%; height: 100dvh; border: 0; background: #fff; }
+  nav { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; max-width: calc(100vw - 24px); border-radius: 99px; background: #111; color: #fff; font: 600 15px system-ui, sans-serif; box-shadow: 0 0 0 2px #fff, 0 4px 18px #0006; }
+  button { flex: none; width: 48px; height: 48px; border: 0; border-radius: 99px; background: none; color: inherit; font: inherit; font-size: 20px; cursor: pointer; }
+  button:hover { background: #333; }
+  button:focus-visible { outline: 3px solid #6cf; outline-offset: -3px; }
+  output { padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>
+<iframe title="Concept"></iframe>
+<nav aria-label="Concepts"><button aria-label="Previous concept">←</button><output></output><button aria-label="Next concept">→</button></nav>
+<script>
+  const names = { A: "Name of A", B: "Name of B", C: "Name of C" };
+
+  const keys = Object.keys(names), frame = document.querySelector("iframe"), [back, next] = document.querySelectorAll("button");
+  let now = Math.max(0, keys.indexOf((new URLSearchParams(location.search).get("variant") || "A").toUpperCase()));
+  function show(step) {
+    now = (now + step + keys.length) % keys.length;
+    const key = keys[now];
+    frame.contentWindow.location.replace(new URL(`${key.toLowerCase()}.html`, location.href));
+    frame.title = document.title = document.querySelector("output").textContent = `${key} (${names[key]})`;
+    history.replaceState(null, "", `?variant=${key}`);
+  }
+  back.onclick = () => show(-1);
+  next.onclick = () => show(1);
+  addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") show(-1); if (e.key === "ArrowRight") show(1); });
+  // Clicking inside a concept moves the keyboard into it; take it back so the arrow keys keep working
+  addEventListener("blur", () => setTimeout(() => { if (document.activeElement === frame) { frame.blur(); window.focus(); } }));
+  show(0);
+</script>
+</html>

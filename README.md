@@ -8,7 +8,7 @@ An agent skill that takes a website from idea to polished and tested. It stops a
 
 ## What it does
 
-- **New site:** gathers the facts, researches references, then shows you a mood board, three concepts and an opening screen before building the rest.
+- **New site:** gathers the facts, researches references, then shows you reference links, three concepts and an opening screen before building the rest.
 - **Existing site:** reviews the design and motion, fixes clear defects, and proposes bigger changes for you to decide.
 - **Site check:** takes screenshots at seven screen sizes, sweeps 25 or more for text that is covered or cut off, and tests accessibility, touch targets, keyboard use, reduced motion, touch scrolling and, with `--full`, scroll smoothness and Lighthouse scores, then writes a plain-language report with screenshots.
 
@@ -53,18 +53,22 @@ It can't test a real phone, a screen reader or Safari, and it can't tell whether
 
 - [`SKILL.md`](SKILL.md): the process
 - [`RESEARCH.md`](RESEARCH.md): how to find and use references
+- [`CONCEPTS.md`](CONCEPTS.md): how to make and show the three concepts
+- [`REVIEWS.md`](REVIEWS.md): how to use the third-party reviewers
 - [`CHECKS.md`](CHECKS.md): how to run and read the site check
+- [`tools/switcher.html`](tools/switcher.html): the page that flips between concepts
 - [`tools/check.mjs`](tools/check.mjs): checks a site and writes the report
 - [`tools/look.mjs`](tools/look.mjs): opens reference sites and saves screenshots
 - [`reviewers/`](reviewers/): third-party review instructions, below
 
 ## Third-party work
 
-Pinned versions are in [`reviewers/SOURCES.json`](reviewers/SOURCES.json). Each keeps its own license.
+Pinned versions of the reviewers are in [`reviewers/SOURCES.json`](reviewers/SOURCES.json). Each work keeps its own license.
 
 - [Impeccable](https://github.com/pbakaus/impeccable) by Paul Bakaus, [Apache 2.0](reviewers/impeccable/LICENSE). Instructions only, without its launcher and engine. `SKILL.md` was renamed to `ENTRY.md`.
 - `improve-animations` from [emilkowalski/skills](https://github.com/emilkowalski/skills) by Emil Kowalski, [MIT](reviewers/improve-animations/LICENSE). `SKILL.md` was renamed to `ENTRY.md`.
+- `prototype` from [mattpocock/skills](https://github.com/mattpocock/skills) by Matt Pocock, [MIT](LICENSE-prototype). Adapted into `CONCEPTS.md` and `tools/switcher.html`, not copied whole.
 
 ## License
 
-[MIT](LICENSE) for the original parts of site-kit. The work in `reviewers/` keeps the licenses listed above.
+[MIT](LICENSE) for the original parts of site-kit. Third-party work keeps the licenses listed above.

@@ -2,6 +2,8 @@
 
 `node "<kit>/tools/check.mjs" <folder or address>` writes `report.md`, `results.json`, and screenshots to `<folder>/.site-kit/report/` (for an address, to the current folder). The plain command is for everyday use. Add `--full` once, before handing over: it sweeps every size and adds Lighthouse and scroll smoothness. Add `--out` to save elsewhere. Run one check at a time; anything else busy on the computer makes the speed and scroll numbers wrong.
 
+Run it as a background command if you can, not in a subagent. While it runs, leave the site's files alone, or the results will mix two versions. During the plain check you can read or plan. Before `--full`, let every subagent and other command finish, then start nothing else until it is done. Each run deletes the last run's screenshots in the same output folder, so finish looking at them first.
+
 First use on a computer: run `npm ci` in `<kit>/tools`. It uses the installed Edge or Chrome.
 
 ## Reading the result

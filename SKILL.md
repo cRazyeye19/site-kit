@@ -23,6 +23,14 @@ You are the design director. Make the choices, show something real, and ask for 
 - Get a yes before publishing, spending money, creating accounts, or contacting anyone.
 - Copy the project folder somewhere safe before a large change if it is not in git.
 
+## Working in parallel
+
+Use subagents and background commands where a step says so. Without them, do the same work in order.
+
+- Subagents gather and review; you decide, edit the site, and talk to the user. Give each one the paths, the question, and what to return, since it starts without this conversation.
+- The STOPs, the opening screen, and the section builds stay in order, because each depends on the one before.
+- If the tools need installing, run `npm ci` in `<kit>/tools` in the background during step 1. Let it finish before using `look.mjs` or `check.mjs`.
+
 ## New site
 
 ### 1. Gather
@@ -33,15 +41,17 @@ Collect what the user has, then find what is missing: what the place or product 
 ### 2. Research
 Read [RESEARCH.md](RESEARCH.md) and follow it.
 
-**Done when** you have the usability notes and 4 to 6 mood references, each one opened by you, each with one specific lesson.
+**Done when** you have the usability notes and the full set of mood references, each one really opened, its picture seen by you, each with one specific lesson.
 
-### 3. Mood board → STOP 1
-Make one HTML page of the mood references: large images, one line each on what to take from it, and a link to the source. Group them into two or three directions if they pull apart. Open it for the user and ask what is "more like this" and what is "not this".
+### 3. Reference links → STOP 1
+In the chat, list the mood references as direct links the user can visit, without building a page for them. For each, say which aspect you like and would bring into their site. Group them into two or three directions if they pull apart. Ask which sites they like, and which aspects of them they want in their site.
 
-**Done when** the user has reacted. Rework and show again if nothing lands.
+**Done when** the user has named what they want, or agreed to your picks. Offer new links if nothing lands.
 
 ### 4. Three concepts → STOP 2
-Put the references away. Pitch three ideas that differ in *idea*, beyond color and font. Each gets a name, one sentence, a quick visual of the opening screen, and how it would handle the main visitor task. At least one should come from something specific to this subject that a competitor could not reuse. Recommend one.
+Put the references away, keeping the aspects the user chose; every concept includes them, adapted rather than copied. Pitch three ideas that differ in *idea*, beyond color and font. Each gets a name, one sentence, a quick visual of the opening screen, and how it would handle the main visitor task. At least one should come from something specific to this subject that a competitor could not reuse. Recommend one. Write all three ideas yourself first, so they truly differ; subagents may then make the visuals, one each.
+
+Make the visuals as throwaway **prototypes** and show them on one switcher page: read [CONCEPTS.md](CONCEPTS.md) and follow it.
 
 **Done when** the user has picked or combined. If none work, pitch new ones.
 
@@ -51,27 +61,29 @@ Write a short `DESIGN.md`: the idea, the rules that follow from it, colors, type
 **Done when** the user likes it. Rework this screen until then; everything after inherits it.
 
 ### 6. Build the rest
-Build section by section. After each one, run the check, look at the phone, sideways, and desktop screenshots, and fix problems before moving on. Cover the visitor's plain needs (what it is, where, when, how much, how to act) in plain words, even when the idea is playful.
+Build section by section. After each one, run the plain check from [CHECKS.md](CHECKS.md), look at the phone, sideways, and desktop screenshots, and fix problems before moving on. Cover the visitor's plain needs (what it is, where, when, how much, how to act) in plain words, even when the idea is playful.
 
-If the site has several states or interactions, add `site-kit.config.mjs` as described in [CHECKS.md](CHECKS.md).
+If the site has several states or interactions, add `site-kit.config.mjs` as described there.
 
 **Done when** every section exists at phone, tablet, and desktop sizes with real content.
 
 ## Review and finish
 
 ### 7. Polish
-1. **Design:** read `reviewers/impeccable/ENTRY.md`, then its `reference/critique.md` and `reference/polish.md`. This copy is instructions only. Skip every launcher, engine, hook, and download step; read `DESIGN.md` directly and use your own screenshots.
-2. **Motion:** if anything moves, read `reviewers/improve-animations/ENTRY.md` and follow its `review` way.
-3. Compare the weakest section with the mood references for quality only.
+1. Run the plain check (step 8, without `--full`) for fresh screenshots.
+2. Read [REVIEWS.md](REVIEWS.md), then run its design review and, if anything moves, its motion review as two read-only subagents at once.
+3. For a new site, compare the weakest section with the mood references for quality only.
 
-Fix clear defects now. Save changes the user would notice as short proposals for step 9.
+Once the reviews return, fix clear defects as REVIEWS.md describes. Save changes the user would notice as short proposals for step 9.
 
 **Done when** every finding is fixed, proposed, or rejected with a reason.
 
 ### 8. Check
-Run `node "<kit>/tools/check.mjs" <site folder or address> --full` and read [CHECKS.md](CHECKS.md) to interpret it. Look at the screenshots yourself, the way CHECKS.md describes; the script cannot tell whether something looks right. Fix failures at the cause, rerunning without `--full` until the last pass.
+Read [CHECKS.md](CHECKS.md), then run `node "<kit>/tools/check.mjs" <site folder or address> --full` and look at the screenshots yourself, both the way it describes. Fix failures at the cause, rerunning without `--full` until the last pass.
 
 **Done when** nothing is left under "Fix these", and you can explain everything under "Consider these".
 
 ### 9. Hand over → STOP 4
 Open the site. Tell the user, in plain words: what was built or changed, your proposals from step 7, what is unconfirmed, and what was not tested. Ask them to try it on a real phone.
+
+**Done when** the user has answered every proposal, the ones they accepted are built and checked, and their feedback is in `DESIGN.md`.

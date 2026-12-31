@@ -2,13 +2,13 @@
 
 Start with a question, such as "what makes this place different from the one next door?" or "what does a first-time visitor worry about?" Judge every reference by whether it helps answer it.
 
-There are two separate jobs. Keep their notes apart.
+There are two separate jobs. Keep their notes apart. If you have subagents, run one for each job at the same time. Give each the question, the facts so far, this file's path, and its own `--out` folder. Each returns, for every reference: the link, the screenshot or image path, one lesson and why it works there, plus a list of anything it could not open. Look at every returned picture yourself before using it.
 
 ## Usability: 2 or 3 similar businesses
 Learn what visitors already expect: how they find hours, prices, the menu, or the booking button, and where they get stuck. What everyone does is a convention; break it only for a reason you can say in one sentence.
 
-## Mood: 4 to 6 references
-Find the feeling. Most should come from outside web design: posters, packaging, signs, record sleeves, uniforms, tickets, tools, the real place itself. Use at most two websites, and those to set the quality bar. The strongest lead is usually something odd and true about the subject, such as a letter hung upside down on its sign.
+## Mood: 4 or 5 websites, plus 1 or 2 from elsewhere
+Find the feeling. The websites are what the user will visit and choose from, so pick live ones that differ from each other, each with an aspect worth bringing in. Link to the site itself rather than its gallery listing. The rest come from outside web design: posters, packaging, signs, record sleeves, uniforms, tickets, tools, the real place itself. The strongest lead is usually something odd and true about the subject, such as a letter hung upside down on its sign.
 
 ## Look properly
 - Open the real thing. For websites: `node "<kit>/tools/look.mjs" <url> [more urls] --out <folder outside the site>` saves desktop and phone screenshots plus measured type, color, and motion. Then look at the screenshots.
